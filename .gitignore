@@ -1,0 +1,30 @@
+# Python virtual environments & packaging
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Generated models, outputs & local Kaggle dataset files
+models/
+outputs/
+clean/
+*.zip
+file_language.csv
+dataset/**/*.flac
+dataset/**/*.wav
+dataset/**/*.csv

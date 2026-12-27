@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spoken-language-detection"
+version = "1.0.0"
+description = "Deep Learning Spoken Language Identification (English, German, Spanish) using Residual Dilated TDNN, 2D CNN, and LSTM models."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Bhaskar Sharma" }]
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    "pandas>=2.0.0",
+    "numpy>=1.26.0",
+    "matplotlib>=3.8.0",
+    "scipy>=1.11.0",
+    "python_speech_features>=0.6",
+    "librosa>=0.10.0",
+    "soundfile>=0.12.1",
+    "tensorflow>=2.16.0",
+    "scikit-learn>=1.4.0",
+    "tqdm>=4.66.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "jupyter>=1.0.0",
+    "ipykernel>=6.29.0",
+    "nbconvert>=7.16.0",
+]
+
+[project.scripts]
+sld-train = "scripts.train:main"
+sld-predict = "scripts.predict:main"
+sld-visualize = "scripts.visualize:main"
+
+[tool.setuptools.packages.find]
+where = ["src", "."]
+include = ["spoken_language*", "scripts*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]

@@ -1,0 +1,14 @@
+pandas>=2.0.0
+numpy>=1.26.0
+matplotlib>=3.8.0
+scipy>=1.11.0
+python_speech_features>=0.6
+librosa>=0.10.0
+soundfile>=0.12.1
+tensorflow>=2.16.0
+scikit-learn>=1.4.0
+tqdm>=4.66.0
+jupyter>=1.0.0
+ipykernel>=6.29.0
+nbconvert>=7.16.0
+pytest>=8.0.0
