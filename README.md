@@ -83,7 +83,9 @@ SpokenLanguageDetection/
 ├── notebooks/
 │   └── spoken_language_detection.ipynb  # Full walkthrough notebook with embedded plots & results
 ├── tests/
-│   └── test_pipeline.py            # Automated pytest suite (all scripts + tdnn/conv/time modes)
+│   ├── test_pipeline.py            # Automated pytest suite (all scripts + tdnn/conv/time modes)
+│   └── test_web.py                 # FastAPI, PWA & WebSocket streaming tests
+├── web/                            # Real-time live-mic PWA (FastAPI WebSockets + 60 fps canvas UI + Dockerfile)
 ├── assets/                         # Evaluation figures rendered in this README
 ├── small_dataset/                  # Bundled 3-language sample clips + data.csv for instant setup
 ├── dataset/                        # Directory scaffold for the full Kaggle dataset
@@ -124,6 +126,10 @@ sld-visualize --output-dir outputs/plots --no-show
 
 # Run the automated test suite
 pytest -v
+
+# Launch the live real-time microphone PWA (http://localhost:8000)
+pip install -e ".[web]"
+uvicorn web.backend.app:app --host 0.0.0.0 --port 8000
 ```
 
 ### 3. Reproduce Full Kaggle Dataset Results

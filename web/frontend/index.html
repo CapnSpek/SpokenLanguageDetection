@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07090f" />
+  <meta name="description" content="Real-time Spoken Language Identification for English, German, and Spanish powered by a Residual Dilated TDNN." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Spoken Language Detection · Live</title>
+
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-lang="idle">
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+  </div>
+
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">Spoken Language ID</span>
+        <span class="brand-tag">ResTDNN</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="installBtn" class="ghost-btn hidden" type="button">Install App</button>
+        <div id="statusPill" class="status-pill" data-state="idle">
+          <span class="status-dot"></span>
+          <span id="statusText">Ready</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="stage" aria-live="polite">
+      <div class="visualizer-wrap">
+        <canvas id="visualizerCanvas" aria-label="Live audio waveform visualizer"></canvas>
+      </div>
+
+      <div class="prediction-card">
+        <div class="prediction-meta">
+          <span id="langBadge" class="lang-badge">—</span>
+          <span id="confidenceBadge" class="conf-badge mono">0.0%</span>
+        </div>
+        <h1 id="languageOutput" class="language-title">Tap mic to speak</h1>
+        <p id="hintText" class="hint-text">
+          Detects English, German, and Spanish live · shows Unknown if uncertain
+        </p>
+
+        <div id="probBars" class="prob-bars">
+          <div class="prob-row" data-class="English">
+            <span class="prob-label">English</span>
+            <div class="prob-track"><div class="prob-fill" style="width: 0%"></div></div>
+            <span class="prob-val mono">0.0%</span>
+          </div>
+          <div class="prob-row" data-class="German">
+            <span class="prob-label">German</span>
+            <div class="prob-track"><div class="prob-fill" style="width: 0%"></div></div>
+            <span class="prob-val mono">0.0%</span>
+          </div>
+          <div class="prob-row" data-class="Spanish">
+            <span class="prob-label">Spanish</span>
+            <div class="prob-track"><div class="prob-fill" style="width: 0%"></div></div>
+            <span class="prob-val mono">0.0%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="micBtn" class="mic-btn" type="button" aria-label="Start listening" aria-pressed="false">
+          <span class="mic-ring" aria-hidden="true"></span>
+          <svg class="mic-icon icon-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="12" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0" />
+            <line x1="12" y1="17" x2="12" y2="22" />
+            <line x1="8" y1="22" x2="16" y2="22" />
+          </svg>
+          <svg class="mic-icon icon-stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="3" />
+          </svg>
+        </button>
+
+        <div class="threshold-control">
+          <label for="thresholdSlider">
+            Confidence gate
+            <span id="thresholdValue" class="mono">65%</span>
+          </label>
+          <input id="thresholdSlider" type="range" min="45" max="90" step="5" value="65" />
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>16 kHz CMVN MFCC + Δ + ΔΔ · 5s rolling window</span>
+      <span id="bufferInfo" class="mono">0.0s buffered</span>
+    </footer>
+  </main>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
