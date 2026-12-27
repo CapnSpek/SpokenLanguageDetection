@@ -37,11 +37,10 @@ def resolve_dataset_paths(
     csv_path: Optional[str] = None,
     base_dir: str = ".",
 ) -> tuple[str, str]:
-    """Resolve audio directory and metadata CSV, supporting full WAV, full FLAC, or small_dataset."""
+    """Resolve audio directory and metadata CSV (full FLAC dataset or bundled small_dataset)."""
     if data_dir and csv_path:
         return data_dir, csv_path
 
-    full_wav_dir = os.path.join(base_dir, "dataset", "train", "wav_train")
     full_flac_dir = os.path.join(base_dir, "dataset", "train", "train")
     full_csv = os.path.join(base_dir, "file_language.csv")
     small_dir = os.path.join(base_dir, "small_dataset")
@@ -51,16 +50,10 @@ def resolve_dataset_paths(
     ]
 
     if data_dir is None:
-        if has_audio_files(full_wav_dir):
-            data_dir = full_wav_dir
-        elif has_audio_files(full_flac_dir):
-            data_dir = full_flac_dir
-        else:
-            data_dir = small_dir
+        data_dir = full_flac_dir if has_audio_files(full_flac_dir) else small_dir
 
     if csv_path is None:
-        norm_dir = os.path.normpath(data_dir)
-        is_full = norm_dir in (os.path.normpath(full_wav_dir), os.path.normpath(full_flac_dir))
+        is_full = os.path.normpath(data_dir) == os.path.normpath(full_flac_dir)
         if is_full and os.path.isfile(full_csv):
             csv_path = full_csv
         else:
@@ -82,13 +75,8 @@ def resolve_dataset_paths(
 
 def resolve_test_dir(base_dir: str = ".") -> Optional[str]:
     """Return the official held-out test audio directory if populated, else None."""
-    for candidate in (
-        os.path.join(base_dir, "dataset", "test", "wav_test"),
-        os.path.join(base_dir, "dataset", "test", "test"),
-    ):
-        if has_audio_files(candidate):
-            return candidate
-    return None
+    candidate = os.path.join(base_dir, "dataset", "test", "test")
+    return candidate if has_audio_files(candidate) else None
 
 
 def recording_group(fname: str) -> str:

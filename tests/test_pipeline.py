@@ -11,7 +11,7 @@ import pytest
 import soundfile as sf
 
 import spoken_language as sl
-from scripts import create_csv, flac_to_wav, reduce_dataset, train, visualize
+from scripts import create_csv, train, visualize
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SMALL_DATASET = REPO_ROOT / "small_dataset"
@@ -22,54 +22,6 @@ def _write_sine_audio(path: Path, sr: int = 16000, duration: float = 1.5, freq: 
     t = np.linspace(0.0, duration, int(sr * duration), endpoint=False, dtype=np.float32)
     wave = 0.25 * np.sin(2.0 * np.pi * freq * t)
     sf.write(str(path), wave, sr)
-
-
-def test_flac_to_wav_conversion(tmp_path: Path) -> None:
-    in_dir = tmp_path / "flac_in"
-    out_dir = tmp_path / "wav_out"
-    in_dir.mkdir()
-    flac_path = in_dir / "en_sample.flac"
-    _write_sine_audio(flac_path, sr=22050, duration=1.2)
-
-    counts = flac_to_wav.convert_all_flac_to_wav(
-        str(in_dir), str(out_dir), sample_rate=16000, workers=1
-    )
-    assert counts == {"converted": 1, "skipped": 0, "failed": 0}
-
-    wav_path = out_dir / "en_sample.wav"
-    assert wav_path.is_file()
-    info = sf.info(str(wav_path))
-    assert info.samplerate == 16000
-    assert info.channels == 1
-    assert abs(info.duration - 1.2) < 0.05
-
-    counts_skip = flac_to_wav.convert_all_flac_to_wav(
-        str(in_dir), str(out_dir), sample_rate=16000, workers=1
-    )
-    assert counts_skip == {"converted": 0, "skipped": 1, "failed": 0}
-
-
-def test_reduce_dataset_preserves_groups_and_ignores_txt(tmp_path: Path) -> None:
-    for i in range(6):
-        (tmp_path / f"de_m_rec{i}.fragment1.flac").write_bytes(b"fake")
-        (tmp_path / f"de_m_rec{i}.fragment2.flac").write_bytes(b"fake")
-    placeholder = tmp_path / "FlacTrainFilesGoHere.txt"
-    placeholder.write_text("placeholder", encoding="utf-8")
-
-    planned = reduce_dataset.find_and_delete_files(
-        "de", folder_path=str(tmp_path), keep_ratio=1 / 3, dry_run=True, seed=7
-    )
-    assert len(planned) == 8
-    assert len(list(tmp_path.glob("*.flac"))) == 12
-
-    removed = reduce_dataset.find_and_delete_files(
-        "de", folder_path=str(tmp_path), keep_ratio=1 / 3, dry_run=False, seed=7
-    )
-    assert len(removed) == 8
-    remaining_flacs = sorted(p.name for p in tmp_path.glob("*.flac"))
-    assert len(remaining_flacs) == 4
-    assert len({name.split(".")[0] for name in remaining_flacs}) == 2
-    assert placeholder.is_file()
 
 
 def test_create_csv_filters_non_audio_and_computes_real_durations(tmp_path: Path) -> None:

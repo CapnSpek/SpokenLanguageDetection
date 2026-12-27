@@ -79,9 +79,7 @@ SpokenLanguageDetection/
 │   ├── train.py                    # Training & speaker-disjoint validation (`sld-train`)
 │   ├── predict.py                  # Clip inference & labeled directory evaluation (`sld-predict`)
 │   ├── visualize.py                # Waveforms, FFT, filterbanks & MFCCs EDA (`sld-visualize`)
-│   ├── create_csv.py               # Parallel metadata CSV generator
-│   ├── flac_to_wav.py              # Cross-platform FLAC → WAV converter (via soundfile)
-│   └── reduce_dataset.py           # Recording-grouped dataset reducer (--dry-run supported)
+│   └── create_csv.py               # Parallel metadata CSV generator
 ├── notebooks/
 │   └── spoken_language_detection.ipynb  # Full walkthrough notebook with embedded plots & results
 ├── tests/

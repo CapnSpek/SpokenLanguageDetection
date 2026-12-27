@@ -84,7 +84,6 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     cli_args = parse_args()
-    full_wav = "./dataset/train/wav_train"
     full_flac = "./dataset/train/train"
 
     def _has_audio(d: str) -> bool:
@@ -94,8 +93,6 @@ def main() -> None:
 
     if cli_args.folder:
         folder = cli_args.folder
-    elif _has_audio(full_wav):
-        folder = full_wav
     elif _has_audio(full_flac):
         folder = full_flac
     else:
@@ -104,10 +101,7 @@ def main() -> None:
     if cli_args.output:
         output = cli_args.output
     else:
-        is_full = os.path.normpath(folder) in (
-            os.path.normpath(full_wav),
-            os.path.normpath(full_flac),
-        )
+        is_full = os.path.normpath(folder) == os.path.normpath(full_flac)
         output = "file_language.csv" if is_full else "small_dataset/data.csv"
 
     create_csv(folder, output)
