@@ -152,6 +152,16 @@ uvicorn web.backend.app:app --host 0.0.0.0 --port 8000
 
 ---
 
+## Limitations & Future Work
+
+- **Accent & Domain Shift:** Although the ResTDNN achieves **98.5%** on unseen LibriVox speakers from the Kaggle test split, the training set contains only **28 speakers per language** (predominantly native US/UK/European audiobook narrators recorded in quiet environments). On out-of-distribution accents (e.g., non-native or Indian English) or reverberant laptop microphones, accuracy degrades and the model can confuse English with German/Spanish.
+- **Next Steps:**
+  - Train on large multi-accent corpora such as **Mozilla Common Voice** or **Google FLEURS** (thousands of diverse speakers and microphones).
+  - Add **Room Impulse Response (RIR)** reverberation and real background-noise augmentation during training.
+  - Extend beyond 3 languages and calibrate confidence via temperature scaling for more reliable open-set `Unknown` rejection.
+
+---
+
 ## License
 
 MIT License — see [LICENSE](LICENSE).

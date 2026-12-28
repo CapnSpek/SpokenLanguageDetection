@@ -22,9 +22,11 @@ WEB_ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = WEB_ROOT / "frontend"
 
 DEFAULT_THRESHOLD = float(os.getenv("SLD_CONFIDENCE_THRESHOLD", "0.65"))
-MIN_SPEECH_SEC = float(os.getenv("SLD_MIN_SPEECH_SEC", "1.5"))
+MIN_SPEECH_SEC = float(os.getenv("SLD_MIN_SPEECH_SEC", "2.0"))
 INFER_STEP_SEC = float(os.getenv("SLD_INFER_STEP_SEC", "0.5"))
 SILENCE_RMS_THRESHOLD = float(os.getenv("SLD_SILENCE_RMS", "0.012"))
+NEW_UTTERANCE_PAUSE_SEC = float(os.getenv("SLD_NEW_UTTERANCE_PAUSE_SEC", "2.5"))
+SWITCH_CONFIRM_TICKS = int(os.getenv("SLD_SWITCH_CONFIRM_TICKS", "2"))
 
 
 def create_app(predictor: Optional[StreamingLanguagePredictor] = None) -> FastAPI:
@@ -88,11 +90,15 @@ def create_app(predictor: Optional[StreamingLanguagePredictor] = None) -> FastAP
         vad = VoiceActivityDetector(
             sample_rate=pred.sample_rate,
             min_rms=SILENCE_RMS_THRESHOLD,
+            new_utterance_pause_sec=NEW_UTTERANCE_PAUSE_SEC,
         )
         infer_step_samples = max(1, int(round(pred.sample_rate * INFER_STEP_SEC)))
         threshold = pred.default_threshold
         ema_probs: Optional[np.ndarray] = None
         last_result: Optional[dict] = None
+        displayed_language: Optional[str] = None
+        pending_language: Optional[str] = None
+        pending_ticks = 0
         sent_holding = False
 
         await websocket.send_json(
@@ -126,6 +132,9 @@ def create_app(predictor: Optional[StreamingLanguagePredictor] = None) -> FastAP
                         vad.reset()
                         ema_probs = None
                         last_result = None
+                        displayed_language = None
+                        pending_language = None
+                        pending_ticks = 0
                         sent_holding = False
                         await websocket.send_json(
                             {
@@ -184,6 +193,8 @@ def create_app(predictor: Optional[StreamingLanguagePredictor] = None) -> FastAP
                 if is_new_utterance:
                     ring.clear()
                     ema_probs = None
+                    pending_language = None
+                    pending_ticks = 0
 
                 ring.append(samples)
 
@@ -222,6 +233,37 @@ def create_app(predictor: Optional[StreamingLanguagePredictor] = None) -> FastAP
                     ema_probs,
                     threshold,
                 )
+
+                # Hysteresis: require SWITCH_CONFIRM_TICKS consecutive ticks before flipping
+                # from one confident language to another (prevents jumpy mid-sentence flips).
+                candidate_lang = payload["language"]
+                if (
+                    displayed_language is not None
+                    and displayed_language != "Unknown"
+                    and candidate_lang != displayed_language
+                    and candidate_lang != "Unknown"
+                ):
+                    if candidate_lang == pending_language:
+                        pending_ticks += 1
+                    else:
+                        pending_language = candidate_lang
+                        pending_ticks = 1
+
+                    if pending_ticks < SWITCH_CONFIRM_TICKS:
+                        payload["language"] = displayed_language
+                        payload["confidence"] = payload["probabilities"].get(
+                            displayed_language, payload["confidence"]
+                        )
+                        payload["status"] = "predicted"
+                    else:
+                        displayed_language = candidate_lang
+                        pending_language = None
+                        pending_ticks = 0
+                else:
+                    displayed_language = candidate_lang
+                    pending_language = None
+                    pending_ticks = 0
+
                 payload["speaking"] = True
                 payload["buffered_sec"] = buffered
                 payload["rms"] = round(rms, 4)

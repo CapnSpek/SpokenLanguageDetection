@@ -37,7 +37,7 @@ class StreamingLanguagePredictor:
         model_dir: Optional[str] = None,
         mode: Optional[str] = None,
         default_threshold: float = 0.65,
-        ema_alpha: float = 0.55,
+        ema_alpha: float = 0.22,
     ) -> None:
         register_custom_layers()
         resolved_mode = mode or os.getenv("SLD_MODEL_MODE", "tdnn")
@@ -107,14 +107,16 @@ class StreamingLanguagePredictor:
         prev_probs: Optional[np.ndarray] = None,
         threshold: Optional[float] = None,
     ) -> tuple[dict, np.ndarray]:
-        """Run smoothed prediction and classify below-threshold outputs as ``Unknown``."""
+        """Run gradually smoothed prediction and classify below-threshold outputs as ``Unknown``."""
         thresh = self.default_threshold if threshold is None else float(threshold)
         raw_probs = self.predict_probs(signal)
 
         if prev_probs is not None and prev_probs.shape == raw_probs.shape:
             probs = self.ema_alpha * raw_probs + (1.0 - self.ema_alpha) * prev_probs
         else:
-            probs = raw_probs
+            # Blend first prediction gently toward uniform so initial guess isn't overly spiky
+            uniform = np.full_like(raw_probs, 1.0 / max(1, len(raw_probs)))
+            probs = 0.65 * raw_probs + 0.35 * uniform
 
         probs = probs / max(1e-8, float(np.sum(probs)))
         top_idx = int(np.argmax(probs))

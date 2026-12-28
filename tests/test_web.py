@@ -167,3 +167,25 @@ def test_websocket_skips_inference_on_silence_and_holds_last_result() -> None:
             low = ws.receive_json()
             assert low["status"] == "unknown"
             assert low["language"] == "Unknown"
+
+
+def test_websocket_switch_hysteresis_prevents_single_tick_flip() -> None:
+    stub = _StubPredictor([0.85, 0.10, 0.05])  # Starts English
+    app = create_app(predictor=stub)
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/detect") as ws:
+            _ = ws.receive_json()  # ready
+            ws.send_bytes(_speech_like_wave(2.2).tobytes())
+            first = ws.receive_json()
+            assert first["language"] == "English"
+
+            # Suddenly flip raw predictor to German: tick 1 must STILL hold English!
+            stub._probs = np.asarray([0.05, 0.90, 0.05], dtype=np.float32)
+            ws.send_bytes(_speech_like_wave(0.6).tobytes())
+            tick1 = ws.receive_json()
+            assert tick1["language"] == "English"
+
+            # Tick 2 confirming German -> now switches cleanly to German!
+            ws.send_bytes(_speech_like_wave(0.6).tobytes())
+            tick2 = ws.receive_json()
+            assert tick2["language"] == "German"
