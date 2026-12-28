@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from web.backend.predictor import StreamingLanguagePredictor
-from web.backend.stream_buffer import AudioRingBuffer
+from web.backend.stream_buffer import AudioRingBuffer, VoiceActivityDetector
 
 WEB_ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = WEB_ROOT / "frontend"
@@ -24,7 +24,7 @@ FRONTEND_DIR = WEB_ROOT / "frontend"
 DEFAULT_THRESHOLD = float(os.getenv("SLD_CONFIDENCE_THRESHOLD", "0.65"))
 MIN_SPEECH_SEC = float(os.getenv("SLD_MIN_SPEECH_SEC", "1.5"))
 INFER_STEP_SEC = float(os.getenv("SLD_INFER_STEP_SEC", "0.5"))
-SILENCE_RMS_THRESHOLD = float(os.getenv("SLD_SILENCE_RMS", "0.008"))
+SILENCE_RMS_THRESHOLD = float(os.getenv("SLD_SILENCE_RMS", "0.012"))
 
 
 def create_app(predictor: Optional[StreamingLanguagePredictor] = None) -> FastAPI:
@@ -85,13 +85,20 @@ def create_app(predictor: Optional[StreamingLanguagePredictor] = None) -> FastAP
             return
 
         ring = AudioRingBuffer(sample_rate=pred.sample_rate, max_seconds=pred.window_sec)
+        vad = VoiceActivityDetector(
+            sample_rate=pred.sample_rate,
+            min_rms=SILENCE_RMS_THRESHOLD,
+        )
         infer_step_samples = max(1, int(round(pred.sample_rate * INFER_STEP_SEC)))
         threshold = pred.default_threshold
         ema_probs: Optional[np.ndarray] = None
+        last_result: Optional[dict] = None
+        sent_holding = False
 
         await websocket.send_json(
             {
                 "status": "ready",
+                "speaking": False,
                 "language": "Listening",
                 "confidence": 0.0,
                 "threshold": threshold,
@@ -116,10 +123,14 @@ def create_app(predictor: Optional[StreamingLanguagePredictor] = None) -> FastAP
                     cmd_type = cmd.get("type")
                     if cmd_type == "reset":
                         ring.clear()
+                        vad.reset()
                         ema_probs = None
+                        last_result = None
+                        sent_holding = False
                         await websocket.send_json(
                             {
                                 "status": "ready",
+                                "speaking": False,
                                 "language": "Listening",
                                 "confidence": 0.0,
                                 "threshold": threshold,
@@ -139,43 +150,69 @@ def create_app(predictor: Optional[StreamingLanguagePredictor] = None) -> FastAP
                 if usable <= 0:
                     continue
                 samples = np.frombuffer(raw_bytes[:usable], dtype="<f4")
+
+                is_speech, is_new_utterance, rms = vad.process_chunk(samples)
+
+                if not is_speech:
+                    # Do NOT append silence or run model inference while silent.
+                    # Hold the last prediction on screen instead of wiping it to Unknown.
+                    if not sent_holding:
+                        sent_holding = True
+                        if last_result is not None:
+                            held = dict(last_result)
+                            held["status"] = "holding"
+                            held["speaking"] = False
+                            held["rms"] = round(rms, 4)
+                            await websocket.send_json(held)
+                        else:
+                            await websocket.send_json(
+                                {
+                                    "status": "waiting",
+                                    "speaking": False,
+                                    "language": "Listening",
+                                    "confidence": 0.0,
+                                    "threshold": round(threshold, 2),
+                                    "buffered_sec": round(ring.buffered_seconds, 2),
+                                    "rms": round(rms, 4),
+                                    "probabilities": {c: 0.0 for c in pred.classes},
+                                }
+                            )
+                    continue
+
+                # Active speech detected
+                sent_holding = False
+                if is_new_utterance:
+                    ring.clear()
+                    ema_probs = None
+
                 ring.append(samples)
 
                 if ring.samples_since_infer < infer_step_samples:
                     continue
                 ring.mark_inferred()
 
-                rms = ring.recent_rms(window_sec=0.6)
                 buffered = round(ring.buffered_seconds, 2)
-
-                if rms < SILENCE_RMS_THRESHOLD:
-                    # Decay stale EMA slowly on silence so pausing doesn't freeze old labels forever
-                    ema_probs = None
-                    await websocket.send_json(
-                        {
-                            "status": "silence",
-                            "language": "Unknown",
-                            "confidence": 0.0,
-                            "threshold": round(threshold, 2),
-                            "buffered_sec": buffered,
-                            "rms": round(rms, 4),
-                            "probabilities": {c: 0.0 for c in pred.classes},
-                        }
-                    )
-                    continue
-
                 if ring.buffered_seconds < MIN_SPEECH_SEC:
-                    await websocket.send_json(
-                        {
-                            "status": "buffering",
-                            "language": "Listening",
-                            "confidence": 0.0,
-                            "threshold": round(threshold, 2),
-                            "buffered_sec": buffered,
-                            "rms": round(rms, 4),
-                            "probabilities": {c: 0.0 for c in pred.classes},
-                        }
-                    )
+                    if last_result is not None:
+                        held = dict(last_result)
+                        held["status"] = "buffering_next"
+                        held["speaking"] = True
+                        held["buffered_sec"] = buffered
+                        held["rms"] = round(rms, 4)
+                        await websocket.send_json(held)
+                    else:
+                        await websocket.send_json(
+                            {
+                                "status": "buffering",
+                                "speaking": True,
+                                "language": "Listening",
+                                "confidence": 0.0,
+                                "threshold": round(threshold, 2),
+                                "buffered_sec": buffered,
+                                "rms": round(rms, 4),
+                                "probabilities": {c: 0.0 for c in pred.classes},
+                            }
+                        )
                     continue
 
                 audio_snapshot = ring.get_audio()
@@ -185,8 +222,10 @@ def create_app(predictor: Optional[StreamingLanguagePredictor] = None) -> FastAP
                     ema_probs,
                     threshold,
                 )
+                payload["speaking"] = True
                 payload["buffered_sec"] = buffered
                 payload["rms"] = round(rms, 4)
+                last_result = dict(payload)
                 await websocket.send_json(payload)
 
         except WebSocketDisconnect:

@@ -33,6 +33,7 @@ const els = {
 
 const visualizer = new AudioVisualizer(els.canvas);
 let isListening = false;
+let hasResult = false;
 let deferredInstallPrompt = null;
 
 function currentThreshold() {
@@ -59,30 +60,35 @@ function updateProbabilities(probabilities, highlightLang) {
 function handlePrediction(data) {
   const { status, language, confidence = 0, probabilities = {}, buffered_sec } = data;
   if (typeof buffered_sec === "number") {
-    els.bufferInfo.textContent = `${buffered_sec.toFixed(1)}s buffered`;
+    els.bufferInfo.textContent = `${buffered_sec.toFixed(1)}s speech`;
   }
 
-  if (status === "ready" || status === "buffering") {
-    document.body.dataset.lang = "idle";
-    els.langBadge.textContent = LANG_CODES.Listening;
-    els.confidenceBadge.textContent = "—";
-    els.languageOutput.textContent = "Listening…";
-    els.hintText.textContent = "Keep speaking naturally for 1–2 seconds";
-    updateProbabilities(probabilities, null);
+  if (status === "ready" || status === "waiting" || status === "buffering") {
+    if (!hasResult) {
+      document.body.dataset.lang = "idle";
+      els.langBadge.textContent = LANG_CODES.Listening;
+      els.confidenceBadge.textContent = "—";
+      els.languageOutput.textContent = status === "buffering" ? "Analyzing…" : "Listening…";
+      els.hintText.textContent =
+        status === "buffering"
+          ? "Speech detected — keep talking for a moment"
+          : "Waiting for speech — speak English, German, or Spanish";
+      updateProbabilities(probabilities, null);
+    }
     return;
   }
 
-  if (status === "silence") {
-    document.body.dataset.lang = "Unknown";
-    els.langBadge.textContent = LANG_CODES.Unknown;
-    els.confidenceBadge.textContent = "—";
-    els.languageOutput.textContent = "Unknown";
-    els.hintText.textContent = "Waiting for speech (room is quiet)";
-    updateProbabilities(probabilities, null);
+  if (status === "holding" || status === "buffering_next") {
+    // Keep the last predicted language & probability bars on screen cleanly
+    els.hintText.textContent =
+      status === "buffering_next"
+        ? "New speech detected — updating prediction…"
+        : "Paused · holding last result — speak again to update";
     return;
   }
 
   if (status === "unknown") {
+    hasResult = true;
     document.body.dataset.lang = "Unknown";
     els.langBadge.textContent = LANG_CODES.Unknown;
     els.confidenceBadge.textContent = `${(confidence * 100).toFixed(1)}%`;
@@ -93,6 +99,7 @@ function handlePrediction(data) {
   }
 
   if (status === "predicted") {
+    hasResult = true;
     document.body.dataset.lang = language;
     els.langBadge.textContent = LANG_CODES[language] || language.slice(0, 2).toUpperCase();
     els.confidenceBadge.textContent = `${(confidence * 100).toFixed(1)}%`;
@@ -120,6 +127,7 @@ const audioCapture = new AudioCapture({
 
 async function startListening() {
   try {
+    hasResult = false;
     setStatus("idle", "Starting mic…");
     await wsClient.connect();
     wsClient.sendConfig(currentThreshold());
@@ -149,13 +157,17 @@ async function stopListening() {
   els.micBtn.classList.remove("is-live");
   els.micBtn.setAttribute("aria-pressed", "false");
   els.micBtn.setAttribute("aria-label", "Start listening");
-  document.body.dataset.lang = "idle";
-  els.langBadge.textContent = "—";
-  els.confidenceBadge.textContent = "0.0%";
-  els.languageOutput.textContent = "Tap mic to speak";
-  els.hintText.textContent = "Detects English, German, and Spanish live · shows Unknown if uncertain";
-  els.bufferInfo.textContent = "0.0s buffered";
-  updateProbabilities({}, null);
+  if (hasResult) {
+    els.hintText.textContent = "Stopped · tap mic to speak again";
+  } else {
+    document.body.dataset.lang = "idle";
+    els.langBadge.textContent = "—";
+    els.confidenceBadge.textContent = "0.0%";
+    els.languageOutput.textContent = "Tap mic to speak";
+    els.hintText.textContent = "Detects English, German, and Spanish live · shows Unknown if uncertain";
+    els.bufferInfo.textContent = "0.0s buffered";
+    updateProbabilities({}, null);
+  }
   setStatus("idle", "Ready");
 }
 
